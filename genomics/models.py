@@ -1,0 +1,80 @@
+"""Data models, configuration types, and exceptions for the genomics pipeline."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+
+
+class GenomicsError(Exception):
+    """Base exception for all genomics ingestion, validation, and chunking errors."""
+
+
+class FastaFormatError(GenomicsError):
+    """Raised when an input FASTA file is missing, empty, or structurally invalid."""
+
+
+class SequenceValidationError(GenomicsError):
+    """Raised when a DNA sequence violates the configured alphabet or length rules."""
+
+
+class ChunkConfigError(GenomicsError):
+    """Raised when chunking parameters (size, overlap, or batching) are invalid."""
+
+
+class AmbiguousBasePolicy(str, Enum):
+    """Policy controlling how non-ACGT IUPAC DNA bases are handled during validation."""
+
+    STRICT = "strict"
+    ALLOW_N = "allow_n"
+    REPLACE_AMBIGUOUS_WITH_N = "replace_ambiguous_with_n"
+    ALLOW_IUPAC = "allow_iupac"
+
+
+@dataclass(frozen=True, slots=True)
+class ValidationConfig:
+    """Configuration for DNA sequence normalization and alphabet validation."""
+
+    ambiguous_policy: AmbiguousBasePolicy = AmbiguousBasePolicy.ALLOW_N
+    convert_u_to_t: bool = False
+    min_length: int = 1
+    max_ambiguous_ratio: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.min_length < 1:
+            raise SequenceValidationError("min_length must be at least 1.")
+        if self.max_ambiguous_ratio is not None and not (0.0 <= self.max_ambiguous_ratio <= 1.0):
+            raise SequenceValidationError("max_ambiguous_ratio must be between 0.0 and 1.0.")
+
+
+@dataclass(frozen=True, slots=True)
+class FastaRecord:
+    """Validated and normalized DNA sequence record parsed from a FASTA source."""
+
+    record_id: str
+    description: str
+    sequence: str
+    length: int
+    ambiguous_count: int
+    ambiguous_ratio: float
+
+
+@dataclass(frozen=True, slots=True)
+class SequenceChunk:
+    """Overlapping slice of a normalized FastaRecord ready for alignment hand-off."""
+
+    record_id: str
+    chunk_index: int
+    start: int
+    end: int
+    length: int
+    sequence: str
+    ambiguous_count: int
+
+    def to_global_position(self, local_offset: int) -> int:
+        """Convert a zero-based offset within this chunk to a record-global coordinate."""
+        if local_offset < 0 or local_offset >= self.length:
+            raise IndexError(
+                f"local_offset {local_offset} out of bounds for chunk length {self.length}."
+            )
+        return self.start + local_offset

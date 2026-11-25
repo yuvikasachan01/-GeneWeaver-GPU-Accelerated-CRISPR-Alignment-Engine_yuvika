@@ -1,0 +1,4 @@
+>synth_ambig_N Synthetic sequence containing N masked bases
+ATCGATCGNNNATCGATCGATCGNNNGGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAG
+>synth_ambig_iupac Synthetic sequence with extended IUPAC codes
+ATCGATCRYSWKMBDHVATCGATCGATCGAGGCTAGCTAGCTAGCTAGCTAGCTAGCTAG
