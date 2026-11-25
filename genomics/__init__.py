@@ -12,6 +12,16 @@ from genomics.models import (
     ValidationConfig,
 )
 from genomics.parser import iter_fasta_records, parse_fasta_file
+from genomics.pipeline import (
+    DEFAULT_PAD_VALUE,
+    ChunkBatch,
+    PipelineConfig,
+    PipelineStats,
+    estimate_chunk_encoded_bytes,
+    iter_chunk_batches,
+    pack_chunk_batch,
+    stream_fasta_chunks,
+)
 from genomics.validator import (
     ALL_IUPAC_DNA_BASES,
     CANONICAL_DNA_BASES,
@@ -26,11 +36,15 @@ __all__ = [
     "ALL_IUPAC_DNA_BASES",
     "AmbiguousBasePolicy",
     "CANONICAL_DNA_BASES",
+    "ChunkBatch",
     "ChunkConfigError",
+    "DEFAULT_PAD_VALUE",
     "FastaFormatError",
     "FastaRecord",
     "GenomicsError",
     "IUPAC_AMBIGUOUS_BASES",
+    "PipelineConfig",
+    "PipelineStats",
     "SequenceChunk",
     "SequenceValidationError",
     "ValidationConfig",
@@ -38,9 +52,13 @@ __all__ = [
     "chunk_sequence",
     "count_ambiguous_bases",
     "encode_sequence_to_numpy",
+    "estimate_chunk_encoded_bytes",
+    "iter_chunk_batches",
     "iter_fasta_records",
     "normalize_raw_sequence",
+    "pack_chunk_batch",
     "parse_fasta_file",
+    "stream_fasta_chunks",
     "validate_and_normalize_sequence",
     "validate_chunk_params",
 ]

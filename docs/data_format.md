@@ -71,3 +71,21 @@ Overlap ensures candidate guide/PAM windows spanning a boundary (`overlap >= gui
 | `G` | `2` |
 | `T` | `3` |
 | `N` / other IUPAC | `4` |
+
+## 6. Streaming `ChunkBatch` Contract (Week 2)
+
+For large FASTA files, `iter_chunk_batches(fasta_path, config)` yields `ChunkBatch` objects bounded by `max_batch_chunks` and `max_batch_bytes`:
+
+| Field | Type / Shape | Description |
+|---|---|---|
+| `record_ids` | `tuple[str, ...]` | Source record ID for each row `i`. |
+| `chunk_indices` | `np.ndarray` (`int64`, `(N,)`) | Zero-based chunk index within the source record. |
+| `starts` | `np.ndarray` (`int64`, `(N,)`) | Zero-based inclusive start coordinate. |
+| `ends` | `np.ndarray` (`int64`, `(N,)`) | Zero-based exclusive end coordinate. |
+| `lengths` | `np.ndarray` (`int64`, `(N,)`) | Valid base count in row `i` before right-padding. |
+| `ambiguous_counts` | `np.ndarray` (`int32`, `(N,)`) | Non-`ACGT` count within each chunk. |
+| `encoded_sequences` | `np.ndarray` (`uint8`, `(N, W)`) | Contiguous C-order matrix padded on the right with `pad_value` (`4`). |
+
+## 7. Progress Reporting Contract (`PipelineStats`)
+
+`stream_fasta_chunks` and `iter_chunk_batches` accept an optional `on_progress(stats: PipelineStats)` callback reporting `bytes_read`, `total_bytes`, `records_completed`, `chunks_emitted`, `bases_processed`, and `progress_fraction`.
