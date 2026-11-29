@@ -4,8 +4,21 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 
-from genomics.models import ChunkConfigError, FastaRecord, SequenceChunk
+from genomics.models import ChunkConfigError, ChunkSummary, FastaRecord, SequenceChunk
 from genomics.validator import count_ambiguous_bases
+
+
+def recommended_overlap(guide_length: int = 20, pam_length: int = 3) -> int:
+    """Return the minimum overlap needed so a guide + PAM site is never split.
+
+    A window of length ``guide_length + pam_length`` crossing a chunk boundary
+    appears intact in the next chunk whenever ``overlap >= guide_length + pam_length - 1``.
+    """
+    if guide_length < 1:
+        raise ChunkConfigError(f"guide_length must be >= 1, got {guide_length}.")
+    if pam_length < 0:
+        raise ChunkConfigError(f"pam_length must be >= 0, got {pam_length}.")
+    return guide_length + pam_length - 1
 
 
 def validate_chunk_params(chunk_size: int, overlap: int) -> int:
@@ -72,3 +85,34 @@ def chunk_records(
     validate_chunk_params(chunk_size, overlap)
     for record in records:
         yield from chunk_sequence(record, chunk_size=chunk_size, overlap=overlap)
+
+
+def summarize_chunks(chunks: Iterable[SequenceChunk]) -> ChunkSummary:
+    """Compute aggregate statistics over a stream or list of ``SequenceChunk`` objects."""
+    total_chunks = 0
+    total_bases = 0
+    total_ambiguous = 0
+    record_ids: set[str] = set()
+    min_len = 0
+    max_len = 0
+
+    for chunk in chunks:
+        total_chunks += 1
+        total_bases += chunk.length
+        total_ambiguous += chunk.ambiguous_count
+        record_ids.add(chunk.record_id)
+        if total_chunks == 1:
+            min_len = chunk.length
+            max_len = chunk.length
+        else:
+            min_len = min(min_len, chunk.length)
+            max_len = max(max_len, chunk.length)
+
+    return ChunkSummary(
+        total_chunks=total_chunks,
+        total_bases=total_bases,
+        unique_records=len(record_ids),
+        total_ambiguous_bases=total_ambiguous,
+        min_chunk_length=min_len,
+        max_chunk_length=max_len,
+    )

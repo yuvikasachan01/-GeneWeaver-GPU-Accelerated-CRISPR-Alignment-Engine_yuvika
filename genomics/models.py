@@ -78,3 +78,15 @@ class SequenceChunk:
                 f"local_offset {local_offset} out of bounds for chunk length {self.length}."
             )
         return self.start + local_offset
+
+
+@dataclass(frozen=True, slots=True)
+class ChunkSummary:
+    """Aggregate summary metrics across a sequence of generated ``SequenceChunk``s."""
+
+    total_chunks: int
+    total_bases: int
+    unique_records: int
+    total_ambiguous_bases: int
+    min_chunk_length: int
+    max_chunk_length: int

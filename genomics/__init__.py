@@ -1,9 +1,16 @@
 """GeneWeaver genomics package: FASTA parsing, validation, and sequence chunking."""
 
-from genomics.chunker import chunk_records, chunk_sequence, validate_chunk_params
+from genomics.chunker import (
+    chunk_records,
+    chunk_sequence,
+    recommended_overlap,
+    summarize_chunks,
+    validate_chunk_params,
+)
 from genomics.models import (
     AmbiguousBasePolicy,
     ChunkConfigError,
+    ChunkSummary,
     FastaFormatError,
     FastaRecord,
     GenomicsError,
@@ -38,6 +45,7 @@ __all__ = [
     "CANONICAL_DNA_BASES",
     "ChunkBatch",
     "ChunkConfigError",
+    "ChunkSummary",
     "DEFAULT_PAD_VALUE",
     "FastaFormatError",
     "FastaRecord",
@@ -58,7 +66,9 @@ __all__ = [
     "normalize_raw_sequence",
     "pack_chunk_batch",
     "parse_fasta_file",
+    "recommended_overlap",
     "stream_fasta_chunks",
+    "summarize_chunks",
     "validate_and_normalize_sequence",
     "validate_chunk_params",
 ]
