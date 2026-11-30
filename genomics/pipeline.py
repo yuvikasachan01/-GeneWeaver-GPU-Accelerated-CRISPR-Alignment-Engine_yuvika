@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+import gzip
 from pathlib import Path
 
 import numpy as np
@@ -16,7 +17,7 @@ from genomics.models import (
     SequenceValidationError,
     ValidationConfig,
 )
-from genomics.parser import _validate_fasta_path
+from genomics.parser import _validate_fasta_path, is_gzip_fasta, open_fasta_stream
 from genomics.validator import (
     count_ambiguous_bases,
     encode_sequence_to_numpy,
@@ -295,57 +296,67 @@ def stream_fasta_chunks(
                 )
             )
 
-    with path.open("rb") as handle:
-        for raw_bytes in handle:
-            bytes_read += len(raw_bytes)
-            try:
-                stripped = raw_bytes.decode("utf-8").strip()
-            except UnicodeDecodeError as exc:
-                raise FastaFormatError(
-                    f"Malformed FASTA file '{path}': invalid UTF-8 sequence data."
-                ) from exc
-            if not stripped:
-                continue
+    is_gzip = is_gzip_fasta(path)
 
-            if stripped.startswith(">"):
-                if active_chunker is not None:
-                    for chunk in active_chunker.finish():
-                        chunks_emitted += 1
-                        yield chunk
-                    records_completed += 1
-                    bases_processed += active_chunker.total_length
-                    _emit_progress()
-
-                record_id = _extract_record_id(stripped, path, records_completed + 1)
-                if record_id in seen_ids:
+    try:
+        with open_fasta_stream(path, "rb") as handle:
+            for raw_bytes in handle:
+                if is_gzip and getattr(handle, "fileobj", None) is not None:
+                    bytes_read = handle.fileobj.tell()
+                else:
+                    bytes_read += len(raw_bytes)
+                try:
+                    stripped = raw_bytes.decode("utf-8").strip()
+                except UnicodeDecodeError as exc:
                     raise FastaFormatError(
-                        f"Duplicate FASTA record ID '{record_id}' in '{path}'."
+                        f"Malformed FASTA file '{path}': invalid UTF-8 sequence data."
+                    ) from exc
+                if not stripped:
+                    continue
+
+                if stripped.startswith(">"):
+                    if active_chunker is not None:
+                        for chunk in active_chunker.finish():
+                            chunks_emitted += 1
+                            yield chunk
+                        records_completed += 1
+                        bases_processed += active_chunker.total_length
+                        _emit_progress()
+
+                    record_id = _extract_record_id(stripped, path, records_completed + 1)
+                    if record_id in seen_ids:
+                        raise FastaFormatError(
+                            f"Duplicate FASTA record ID '{record_id}' in '{path}'."
+                        )
+                    seen_ids.add(record_id)
+                    active_chunker = _StreamingRecordChunker(
+                        record_id=record_id,
+                        chunk_size=cfg.chunk_size,
+                        overlap=cfg.overlap,
+                        validation_config=cfg.validation,
                     )
-                seen_ids.add(record_id)
-                active_chunker = _StreamingRecordChunker(
-                    record_id=record_id,
-                    chunk_size=cfg.chunk_size,
-                    overlap=cfg.overlap,
-                    validation_config=cfg.validation,
-                )
-                continue
+                    continue
 
-            if active_chunker is None:
-                raise FastaFormatError(
-                    f"Malformed FASTA file '{path}': sequence data found before header."
-                )
+                if active_chunker is None:
+                    raise FastaFormatError(
+                        f"Malformed FASTA file '{path}': sequence data found before header."
+                    )
 
-            for chunk in active_chunker.feed_line(stripped):
-                chunks_emitted += 1
-                yield chunk
+                for chunk in active_chunker.feed_line(stripped):
+                    chunks_emitted += 1
+                    yield chunk
 
-        if active_chunker is not None:
-            for chunk in active_chunker.finish():
-                chunks_emitted += 1
-                yield chunk
-            records_completed += 1
-            bases_processed += active_chunker.total_length
-            _emit_progress()
+            if active_chunker is not None:
+                for chunk in active_chunker.finish():
+                    chunks_emitted += 1
+                    yield chunk
+                records_completed += 1
+                bases_processed += active_chunker.total_length
+                if is_gzip:
+                    bytes_read = total_bytes
+                _emit_progress()
+    except (gzip.BadGzipFile, EOFError) as exc:
+        raise FastaFormatError(f"Malformed or corrupt gzip FASTA file '{path}': {exc}") from exc
 
     if records_completed == 0:
         raise FastaFormatError(f"No valid FASTA records found in '{path}'.")

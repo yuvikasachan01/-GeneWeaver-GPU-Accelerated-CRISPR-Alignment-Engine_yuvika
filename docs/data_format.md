@@ -4,7 +4,7 @@ This document defines the input expectations, validation rules, and output contr
 
 ## 1. Input Format (FASTA)
 
-- Standard single-record or multi-record FASTA (`.fasta`, `.fa`, `.fna`).
+- Standard single-record or multi-record FASTA (`.fasta`, `.fa`, `.fna`), as well as gzip-compressed variants (`.fasta.gz`, `.fa.gz`, `.fna.gz`, detected automatically via gzip magic bytes).
 - Each record must begin with a non-empty header (`>` followed by a non-blank sequence ID).
 - Sequences may span multiple wrapped lines and contain leading/trailing or internal whitespace (normalized away).
 - Empty files, files without valid `>` FASTA headers, or zero-length sequences raise `FastaFormatError` / `SequenceValidationError`.
