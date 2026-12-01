@@ -16,6 +16,10 @@ ALL_IUPAC_DNA_BASES = CANONICAL_DNA_BASES | IUPAC_AMBIGUOUS_BASES
 
 _WHITESPACE_TRANSLATION = str.maketrans("", "", " \t\r\n\v\f")
 _AMBIGUOUS_TO_N_TRANSLATION = str.maketrans({base: "N" for base in IUPAC_AMBIGUOUS_BASES})
+_IUPAC_COMPLEMENT_TRANSLATION = str.maketrans(
+    "ACGTNRYSWKMBDHV",
+    "TGCANYRSWMKVHDB",
+)
 
 # Precomputed ASCII lookup table mapping DNA characters to compact uint8 codes:
 # A -> 0, C -> 1, G -> 2, T -> 3, N / IUPAC ambiguous -> 4, invalid -> 255
@@ -128,3 +132,45 @@ def encode_sequence_to_numpy(normalized_sequence: str) -> np.ndarray:
             "Sequence contains characters that cannot be encoded as IUPAC DNA."
         )
     return np.ascontiguousarray(encoded)
+
+
+def reverse_complement(raw_sequence: str, convert_u_to_t: bool = False) -> str:
+    """Validate an IUPAC DNA sequence and return its reverse complement."""
+    cfg = ValidationConfig(
+        ambiguous_policy=AmbiguousBasePolicy.ALLOW_IUPAC,
+        convert_u_to_t=convert_u_to_t,
+        min_length=1,
+    )
+    normalized, _, _ = validate_and_normalize_sequence(
+        raw_sequence,
+        config=cfg,
+        record_id="<reverse_complement>",
+    )
+    return normalized.translate(_IUPAC_COMPLEMENT_TRANSLATION)[::-1]
+
+
+def validate_guide_rna(
+    guide_sequence: str,
+    expected_length: int = 20,
+    allow_ambiguous: bool = False,
+) -> str:
+    """Normalize a CRISPR guide RNA/DNA spacer (converting ``U`` to ``T``) and validate length."""
+    if expected_length < 1:
+        raise SequenceValidationError("expected_length must be at least 1.")
+
+    policy = AmbiguousBasePolicy.ALLOW_N if allow_ambiguous else AmbiguousBasePolicy.STRICT
+    cfg = ValidationConfig(
+        ambiguous_policy=policy,
+        convert_u_to_t=True,
+        min_length=expected_length,
+    )
+    normalized, _, _ = validate_and_normalize_sequence(
+        guide_sequence,
+        config=cfg,
+        record_id="<guide>",
+    )
+    if len(normalized) != expected_length:
+        raise SequenceValidationError(
+            f"Guide sequence must be exactly {expected_length} nt, got {len(normalized)} nt."
+        )
+    return normalized

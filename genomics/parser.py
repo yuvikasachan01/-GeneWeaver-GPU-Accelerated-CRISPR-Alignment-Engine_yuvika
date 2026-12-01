@@ -9,9 +9,12 @@ from typing import IO, Any
 
 from Bio import SeqIO
 
+from genomics.chunker import estimate_chunk_count, validate_chunk_params
 from genomics.models import (
     FastaFormatError,
+    FastaManifest,
     FastaRecord,
+    SequenceValidationError,
     ValidationConfig,
 )
 from genomics.validator import validate_and_normalize_sequence
@@ -127,3 +130,117 @@ def parse_fasta_file(
     is undesirable.
     """
     return list(iter_fasta_records(fasta_path, validation_config=validation_config))
+
+
+def inspect_fasta_file(
+    fasta_path: str | Path,
+    chunk_size: int = 10_000,
+    overlap: int = 64,
+    validation_config: ValidationConfig | None = None,
+) -> FastaManifest:
+    """Inspect and validate a FASTA file in O(1) sequence memory to produce a ``FastaManifest``."""
+    path = Path(fasta_path)
+    _validate_fasta_path(path)
+    validate_chunk_params(chunk_size, overlap)
+    cfg = validation_config or ValidationConfig()
+    line_cfg = ValidationConfig(
+        ambiguous_policy=cfg.ambiguous_policy,
+        convert_u_to_t=cfg.convert_u_to_t,
+        min_length=1,
+        max_ambiguous_ratio=None,
+    )
+
+    is_gz = is_gzip_fasta(path)
+    seen_ids: set[str] = set()
+    record_count = 0
+    total_bases = 0
+    total_ambiguous = 0
+    min_len = 0
+    max_len = 0
+    estimated_chunks = 0
+
+    current_id: str | None = None
+    current_len = 0
+    current_ambig = 0
+
+    def _finalize_record() -> None:
+        nonlocal record_count, total_bases, total_ambiguous, min_len, max_len, estimated_chunks
+        if current_id is None:
+            return
+        if current_len < cfg.min_length:
+            raise SequenceValidationError(
+                f"Record '{current_id}' has length {current_len}, "
+                f"below minimum required length {cfg.min_length}."
+            )
+        if cfg.max_ambiguous_ratio is not None:
+            ratio = current_ambig / current_len
+            if ratio > cfg.max_ambiguous_ratio:
+                raise SequenceValidationError(
+                    f"Record '{current_id}' ambiguous base ratio {ratio:.4f} exceeds "
+                    f"max_ambiguous_ratio {cfg.max_ambiguous_ratio:.4f}."
+                )
+        record_count += 1
+        total_bases += current_len
+        total_ambiguous += current_ambig
+        estimated_chunks += estimate_chunk_count(current_len, chunk_size=chunk_size, overlap=overlap)
+        if record_count == 1:
+            min_len = current_len
+            max_len = current_len
+        else:
+            min_len = min(min_len, current_len)
+            max_len = max(max_len, current_len)
+
+    try:
+        with open_fasta_stream(path, "rt") as handle:
+            for raw_line in handle:
+                stripped = raw_line.strip()
+                if not stripped:
+                    continue
+                if stripped.startswith(">"):
+                    _finalize_record()
+                    header_body = stripped[1:].strip()
+                    next_id = header_body.split(None, 1)[0] if header_body else ""
+                    if not next_id:
+                        raise FastaFormatError(
+                            f"Malformed FASTA header in '{path}': record #{record_count + 1} has empty ID."
+                        )
+                    if next_id in seen_ids:
+                        raise FastaFormatError(
+                            f"Duplicate FASTA record ID '{next_id}' in '{path}'."
+                        )
+                    seen_ids.add(next_id)
+                    current_id = next_id
+                    current_len = 0
+                    current_ambig = 0
+                    continue
+
+                if current_id is None:
+                    raise FastaFormatError(
+                        f"Malformed FASTA file '{path}': sequence data found before header."
+                    )
+                norm, ambig, _ = validate_and_normalize_sequence(
+                    stripped,
+                    config=line_cfg,
+                    record_id=current_id,
+                )
+                current_len += len(norm)
+                current_ambig += ambig
+
+        _finalize_record()
+    except (gzip.BadGzipFile, EOFError, UnicodeDecodeError) as exc:
+        raise FastaFormatError(f"Malformed or corrupt FASTA file '{path}': {exc}") from exc
+
+    if record_count == 0:
+        raise FastaFormatError(f"No valid FASTA records found in '{path}'.")
+
+    return FastaManifest(
+        path=str(path),
+        file_size_bytes=path.stat().st_size,
+        is_gzipped=is_gz,
+        record_count=record_count,
+        total_bases=total_bases,
+        total_ambiguous_bases=total_ambiguous,
+        min_record_length=min_len,
+        max_record_length=max_len,
+        estimated_chunks=estimated_chunks,
+    )

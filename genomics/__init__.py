@@ -3,6 +3,7 @@
 from genomics.chunker import (
     chunk_records,
     chunk_sequence,
+    estimate_chunk_count,
     recommended_overlap,
     summarize_chunks,
     validate_chunk_params,
@@ -12,13 +13,14 @@ from genomics.models import (
     ChunkConfigError,
     ChunkSummary,
     FastaFormatError,
+    FastaManifest,
     FastaRecord,
     GenomicsError,
     SequenceChunk,
     SequenceValidationError,
     ValidationConfig,
 )
-from genomics.parser import iter_fasta_records, parse_fasta_file
+from genomics.parser import inspect_fasta_file, iter_fasta_records, parse_fasta_file
 from genomics.pipeline import (
     DEFAULT_PAD_VALUE,
     ChunkBatch,
@@ -36,7 +38,9 @@ from genomics.validator import (
     count_ambiguous_bases,
     encode_sequence_to_numpy,
     normalize_raw_sequence,
+    reverse_complement,
     validate_and_normalize_sequence,
+    validate_guide_rna,
 )
 
 __all__ = [
@@ -48,6 +52,7 @@ __all__ = [
     "ChunkSummary",
     "DEFAULT_PAD_VALUE",
     "FastaFormatError",
+    "FastaManifest",
     "FastaRecord",
     "GenomicsError",
     "IUPAC_AMBIGUOUS_BASES",
@@ -60,15 +65,19 @@ __all__ = [
     "chunk_sequence",
     "count_ambiguous_bases",
     "encode_sequence_to_numpy",
+    "estimate_chunk_count",
     "estimate_chunk_encoded_bytes",
+    "inspect_fasta_file",
     "iter_chunk_batches",
     "iter_fasta_records",
     "normalize_raw_sequence",
     "pack_chunk_batch",
     "parse_fasta_file",
     "recommended_overlap",
+    "reverse_complement",
     "stream_fasta_chunks",
     "summarize_chunks",
     "validate_and_normalize_sequence",
     "validate_chunk_params",
+    "validate_guide_rna",
 ]

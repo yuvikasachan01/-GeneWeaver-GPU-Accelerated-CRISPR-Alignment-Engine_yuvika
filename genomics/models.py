@@ -90,3 +90,32 @@ class ChunkSummary:
     total_ambiguous_bases: int
     min_chunk_length: int
     max_chunk_length: int
+
+
+@dataclass(frozen=True, slots=True)
+class FastaManifest:
+    """Preflight metadata summary produced without holding sequences in memory."""
+
+    path: str
+    file_size_bytes: int
+    is_gzipped: bool
+    record_count: int
+    total_bases: int
+    total_ambiguous_bases: int
+    min_record_length: int
+    max_record_length: int
+    estimated_chunks: int
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize manifest metrics to a JSON-compatible dictionary."""
+        return {
+            "path": self.path,
+            "file_size_bytes": self.file_size_bytes,
+            "is_gzipped": self.is_gzipped,
+            "record_count": self.record_count,
+            "total_bases": self.total_bases,
+            "total_ambiguous_bases": self.total_ambiguous_bases,
+            "min_record_length": self.min_record_length,
+            "max_record_length": self.max_record_length,
+            "estimated_chunks": self.estimated_chunks,
+        }

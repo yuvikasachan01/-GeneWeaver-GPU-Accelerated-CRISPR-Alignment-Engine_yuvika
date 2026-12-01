@@ -21,6 +21,22 @@ def recommended_overlap(guide_length: int = 20, pam_length: int = 3) -> int:
     return guide_length + pam_length - 1
 
 
+def estimate_chunk_count(
+    sequence_length: int,
+    chunk_size: int = 10_000,
+    overlap: int = 64,
+) -> int:
+    """Return the exact number of overlapping chunks produced for ``sequence_length``."""
+    stride = validate_chunk_params(chunk_size, overlap)
+    if sequence_length < 0:
+        raise ChunkConfigError(f"sequence_length must be >= 0, got {sequence_length}.")
+    if sequence_length == 0:
+        return 0
+    if sequence_length <= chunk_size:
+        return 1
+    return 1 + (sequence_length - chunk_size + stride - 1) // stride
+
+
 def validate_chunk_params(chunk_size: int, overlap: int) -> int:
     """Validate ``chunk_size`` and ``overlap`` and return the step stride."""
     if chunk_size < 1:
