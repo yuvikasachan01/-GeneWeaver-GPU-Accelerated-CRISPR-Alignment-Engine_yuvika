@@ -20,6 +20,7 @@ from genomics.models import (
 from genomics.parser import _validate_fasta_path, is_gzip_fasta, open_fasta_stream
 from genomics.validator import (
     count_ambiguous_bases,
+    decode_numpy_to_sequence,
     encode_sequence_to_numpy,
     validate_and_normalize_sequence,
 )
@@ -94,6 +95,15 @@ class ChunkBatch:
             + self.ambiguous_counts.nbytes
             + self.encoded_sequences.nbytes
         )
+
+    def decode_row(self, row_index: int) -> str:
+        """Decode unpadded DNA bases for ``row_index`` from ``encoded_sequences``."""
+        if row_index < 0 or row_index >= self.size:
+            raise IndexError(
+                f"row_index {row_index} out of bounds for batch size {self.size}."
+            )
+        seq_len = int(self.lengths[row_index])
+        return decode_numpy_to_sequence(self.encoded_sequences[row_index, :seq_len])
 
 
 def estimate_chunk_encoded_bytes(chunk: SequenceChunk, padded_width: int | None = None) -> int:

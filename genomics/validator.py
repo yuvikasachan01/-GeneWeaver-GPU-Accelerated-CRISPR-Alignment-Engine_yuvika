@@ -32,6 +32,13 @@ _ENCODE_LUT[ord("T")] = 3
 for _ambig in IUPAC_AMBIGUOUS_BASES:
     _ENCODE_LUT[ord(_ambig)] = 4
 
+_DECODE_LUT = np.zeros(256, dtype=np.uint8)
+_DECODE_LUT[0] = ord("A")
+_DECODE_LUT[1] = ord("C")
+_DECODE_LUT[2] = ord("G")
+_DECODE_LUT[3] = ord("T")
+_DECODE_LUT[4] = ord("N")
+
 
 def normalize_raw_sequence(raw_sequence: str, convert_u_to_t: bool = False) -> str:
     """Strip whitespace and uppercase a raw DNA sequence string."""
@@ -132,6 +139,27 @@ def encode_sequence_to_numpy(normalized_sequence: str) -> np.ndarray:
             "Sequence contains characters that cannot be encoded as IUPAC DNA."
         )
     return np.ascontiguousarray(encoded)
+
+
+def decode_numpy_to_sequence(encoded: np.ndarray) -> str:
+    """Decode a 1D ``uint8`` array (values ``0..4``) back into an uppercase DNA string."""
+    arr = np.asarray(encoded)
+    if arr.ndim != 1:
+        raise SequenceValidationError(
+            f"Encoded DNA array must be 1D, got shape {arr.shape}."
+        )
+    if arr.size == 0:
+        return ""
+    if not np.issubdtype(arr.dtype, np.integer):
+        raise SequenceValidationError(
+            f"Encoded DNA array must have integer dtype, got {arr.dtype}."
+        )
+    if np.any((arr < 0) | (arr > 4)):
+        raise SequenceValidationError(
+            "Encoded DNA array contains values outside valid range 0..4."
+        )
+    ascii_bytes = _DECODE_LUT[arr.astype(np.uint8, copy=False)]
+    return ascii_bytes.tobytes().decode("ascii")
 
 
 def reverse_complement(raw_sequence: str, convert_u_to_t: bool = False) -> str:
