@@ -89,3 +89,9 @@ For large FASTA files, `iter_chunk_batches(fasta_path, config)` yields `ChunkBat
 ## 7. Progress Reporting Contract (`PipelineStats`)
 
 `stream_fasta_chunks` and `iter_chunk_batches` accept an optional `on_progress(stats: PipelineStats)` callback reporting `bytes_read`, `total_bytes`, `records_completed`, `chunks_emitted`, `bases_processed`, and `progress_fraction`.
+
+## 8. Dask Partitioning & CLI Preflight (`ChunkPartition`, `python -m genomics`)
+
+- `plan_chunk_partitions(fasta_path, config, chunks_per_partition)` returns deterministic `ChunkPartition` descriptors (`partition_index`, `record_id`, `chunk_start_index`, `chunk_end_index`, `seq_start`, `seq_end`) in constant sequence memory so Member 4's Dask scheduler can assign independent slices to workers.
+- `stream_record_chunks(fasta_path, record_ids, config)` streams chunks for a selected subset of records.
+- `python -m genomics inspect <fasta_path>` and `python -m genomics chunk <fasta_path>` provide CLI preflight inspection and streaming verification.

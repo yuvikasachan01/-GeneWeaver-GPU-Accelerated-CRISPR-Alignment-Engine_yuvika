@@ -2,22 +2,28 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 import gzip
 from pathlib import Path
 
 import numpy as np
 
-from genomics.chunker import validate_chunk_params
+from genomics.chunker import estimate_chunk_count, validate_chunk_params
 from genomics.models import (
     ChunkConfigError,
+    ChunkPartition,
     FastaFormatError,
     SequenceChunk,
     SequenceValidationError,
     ValidationConfig,
 )
-from genomics.parser import _validate_fasta_path, is_gzip_fasta, open_fasta_stream
+from genomics.parser import (
+    _validate_fasta_path,
+    is_gzip_fasta,
+    iter_record_stats,
+    open_fasta_stream,
+)
 from genomics.validator import (
     count_ambiguous_bases,
     decode_numpy_to_sequence,
@@ -406,3 +412,65 @@ def iter_chunk_batches(
 
     if pending:
         yield pack_chunk_batch(pending, pad_value=cfg.pad_value)
+
+
+def plan_chunk_partitions(
+    fasta_path: str | Path,
+    config: PipelineConfig | None = None,
+    chunks_per_partition: int = 32,
+) -> list[ChunkPartition]:
+    """Plan deterministic Dask-ready ``ChunkPartition`` slices without loading sequences."""
+    if chunks_per_partition < 1:
+        raise ChunkConfigError(
+            f"chunks_per_partition must be >= 1, got {chunks_per_partition}."
+        )
+
+    cfg = config or PipelineConfig()
+    stride = validate_chunk_params(cfg.chunk_size, cfg.overlap)
+    partitions: list[ChunkPartition] = []
+    partition_index = 0
+
+    for record_id, seq_len, _ in iter_record_stats(fasta_path, validation_config=cfg.validation):
+        n_chunks = estimate_chunk_count(seq_len, chunk_size=cfg.chunk_size, overlap=cfg.overlap)
+        for c_start in range(0, n_chunks, chunks_per_partition):
+            c_end = min(c_start + chunks_per_partition, n_chunks)
+            seq_start = c_start * stride
+            seq_end = min((c_end - 1) * stride + cfg.chunk_size, seq_len)
+            partitions.append(
+                ChunkPartition(
+                    partition_index=partition_index,
+                    record_id=record_id,
+                    chunk_start_index=c_start,
+                    chunk_end_index=c_end,
+                    seq_start=seq_start,
+                    seq_end=seq_end,
+                )
+            )
+            partition_index += 1
+
+    return partitions
+
+
+def stream_record_chunks(
+    fasta_path: str | Path,
+    record_ids: Iterable[str],
+    config: PipelineConfig | None = None,
+) -> Iterator[SequenceChunk]:
+    """Stream overlapping chunks only for the requested ``record_ids``."""
+    target_ids = frozenset(record_ids)
+    path = Path(fasta_path)
+    _validate_fasta_path(path)
+    if not target_ids:
+        return
+
+    seen_targets: set[str] = set()
+    active_target: str | None = None
+    for chunk in stream_fasta_chunks(path, config=config):
+        if chunk.record_id != active_target:
+            if active_target is not None:
+                seen_targets.add(active_target)
+                if seen_targets == target_ids:
+                    break
+            active_target = chunk.record_id if chunk.record_id in target_ids else None
+        if chunk.record_id in target_ids:
+            yield chunk

@@ -119,3 +119,32 @@ class FastaManifest:
             "max_record_length": self.max_record_length,
             "estimated_chunks": self.estimated_chunks,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class ChunkPartition:
+    """Descriptor for a Dask-distributable slice of chunks within a FASTA record."""
+
+    partition_index: int
+    record_id: str
+    chunk_start_index: int
+    chunk_end_index: int
+    seq_start: int
+    seq_end: int
+
+    @property
+    def chunk_count(self) -> int:
+        """Number of overlapping chunks assigned to this partition."""
+        return self.chunk_end_index - self.chunk_start_index
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize partition metadata to a JSON-compatible dictionary."""
+        return {
+            "partition_index": self.partition_index,
+            "record_id": self.record_id,
+            "chunk_start_index": self.chunk_start_index,
+            "chunk_end_index": self.chunk_end_index,
+            "chunk_count": self.chunk_count,
+            "seq_start": self.seq_start,
+            "seq_end": self.seq_end,
+        }

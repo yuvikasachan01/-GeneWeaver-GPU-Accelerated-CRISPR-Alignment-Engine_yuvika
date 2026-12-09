@@ -132,16 +132,13 @@ def parse_fasta_file(
     return list(iter_fasta_records(fasta_path, validation_config=validation_config))
 
 
-def inspect_fasta_file(
+def iter_record_stats(
     fasta_path: str | Path,
-    chunk_size: int = 10_000,
-    overlap: int = 64,
     validation_config: ValidationConfig | None = None,
-) -> FastaManifest:
-    """Inspect and validate a FASTA file in O(1) sequence memory to produce a ``FastaManifest``."""
+) -> Iterator[tuple[str, int, int]]:
+    """Yield ``(record_id, length, ambiguous_count)`` per record in O(1) sequence memory."""
     path = Path(fasta_path)
     _validate_fasta_path(path)
-    validate_chunk_params(chunk_size, overlap)
     cfg = validation_config or ValidationConfig()
     line_cfg = ValidationConfig(
         ambiguous_policy=cfg.ambiguous_policy,
@@ -150,23 +147,16 @@ def inspect_fasta_file(
         max_ambiguous_ratio=None,
     )
 
-    is_gz = is_gzip_fasta(path)
     seen_ids: set[str] = set()
     record_count = 0
-    total_bases = 0
-    total_ambiguous = 0
-    min_len = 0
-    max_len = 0
-    estimated_chunks = 0
-
     current_id: str | None = None
     current_len = 0
     current_ambig = 0
 
-    def _finalize_record() -> None:
-        nonlocal record_count, total_bases, total_ambiguous, min_len, max_len, estimated_chunks
+    def _validated_summary() -> tuple[str, int, int] | None:
+        nonlocal record_count
         if current_id is None:
-            return
+            return None
         if current_len < cfg.min_length:
             raise SequenceValidationError(
                 f"Record '{current_id}' has length {current_len}, "
@@ -180,15 +170,7 @@ def inspect_fasta_file(
                     f"max_ambiguous_ratio {cfg.max_ambiguous_ratio:.4f}."
                 )
         record_count += 1
-        total_bases += current_len
-        total_ambiguous += current_ambig
-        estimated_chunks += estimate_chunk_count(current_len, chunk_size=chunk_size, overlap=overlap)
-        if record_count == 1:
-            min_len = current_len
-            max_len = current_len
-        else:
-            min_len = min(min_len, current_len)
-            max_len = max(max_len, current_len)
+        return current_id, current_len, current_ambig
 
     try:
         with open_fasta_stream(path, "rt") as handle:
@@ -197,7 +179,9 @@ def inspect_fasta_file(
                 if not stripped:
                     continue
                 if stripped.startswith(">"):
-                    _finalize_record()
+                    summary = _validated_summary()
+                    if summary is not None:
+                        yield summary
                     header_body = stripped[1:].strip()
                     next_id = header_body.split(None, 1)[0] if header_body else ""
                     if not next_id:
@@ -226,12 +210,45 @@ def inspect_fasta_file(
                 current_len += len(norm)
                 current_ambig += ambig
 
-        _finalize_record()
+        summary = _validated_summary()
+        if summary is not None:
+            yield summary
     except (gzip.BadGzipFile, EOFError, UnicodeDecodeError) as exc:
         raise FastaFormatError(f"Malformed or corrupt FASTA file '{path}': {exc}") from exc
 
     if record_count == 0:
         raise FastaFormatError(f"No valid FASTA records found in '{path}'.")
+
+
+def inspect_fasta_file(
+    fasta_path: str | Path,
+    chunk_size: int = 10_000,
+    overlap: int = 64,
+    validation_config: ValidationConfig | None = None,
+) -> FastaManifest:
+    """Inspect and validate a FASTA file in O(1) sequence memory to produce a ``FastaManifest``."""
+    path = Path(fasta_path)
+    validate_chunk_params(chunk_size, overlap)
+    is_gz = is_gzip_fasta(path) if path.exists() and path.is_file() else False
+
+    record_count = 0
+    total_bases = 0
+    total_ambiguous = 0
+    min_len = 0
+    max_len = 0
+    estimated_chunks = 0
+
+    for _, length, ambig in iter_record_stats(path, validation_config=validation_config):
+        record_count += 1
+        total_bases += length
+        total_ambiguous += ambig
+        estimated_chunks += estimate_chunk_count(length, chunk_size=chunk_size, overlap=overlap)
+        if record_count == 1:
+            min_len = length
+            max_len = length
+        else:
+            min_len = min(min_len, length)
+            max_len = max(max_len, length)
 
     return FastaManifest(
         path=str(path),
