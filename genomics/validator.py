@@ -6,6 +6,7 @@ import numpy as np
 
 from genomics.models import (
     AmbiguousBasePolicy,
+    BaseComposition,
     SequenceValidationError,
     ValidationConfig,
 )
@@ -141,15 +142,15 @@ def encode_sequence_to_numpy(normalized_sequence: str) -> np.ndarray:
     return np.ascontiguousarray(encoded)
 
 
-def decode_numpy_to_sequence(encoded: np.ndarray) -> str:
-    """Decode a 1D ``uint8`` array (values ``0..4``) back into an uppercase DNA string."""
+def _validate_encoded_array(encoded: np.ndarray) -> np.ndarray:
+    """Validate that ``encoded`` is a 1D integer array with codes in ``0..4``."""
     arr = np.asarray(encoded)
     if arr.ndim != 1:
         raise SequenceValidationError(
             f"Encoded DNA array must be 1D, got shape {arr.shape}."
         )
     if arr.size == 0:
-        return ""
+        return arr
     if not np.issubdtype(arr.dtype, np.integer):
         raise SequenceValidationError(
             f"Encoded DNA array must have integer dtype, got {arr.dtype}."
@@ -158,8 +159,45 @@ def decode_numpy_to_sequence(encoded: np.ndarray) -> str:
         raise SequenceValidationError(
             "Encoded DNA array contains values outside valid range 0..4."
         )
+    return arr
+
+
+def decode_numpy_to_sequence(encoded: np.ndarray) -> str:
+    """Decode a 1D ``uint8`` array (values ``0..4``) back into an uppercase DNA string."""
+    arr = _validate_encoded_array(encoded)
+    if arr.size == 0:
+        return ""
     ascii_bytes = _DECODE_LUT[arr.astype(np.uint8, copy=False)]
     return ascii_bytes.tobytes().decode("ascii")
+
+
+def analyze_composition(sequence_or_encoded: str | np.ndarray) -> BaseComposition:
+    """Compute base counts and GC fractions from a DNA string or ``0..4`` NumPy array."""
+    if isinstance(sequence_or_encoded, str):
+        normalized = normalize_raw_sequence(sequence_or_encoded)
+        arr = encode_sequence_to_numpy(normalized)
+    else:
+        arr = _validate_encoded_array(sequence_or_encoded)
+
+    if arr.size == 0:
+        return BaseComposition(
+            length=0,
+            count_a=0,
+            count_c=0,
+            count_g=0,
+            count_t=0,
+            count_ambiguous=0,
+        )
+
+    counts = np.bincount(arr.astype(np.uint8, copy=False), minlength=5)
+    return BaseComposition(
+        length=int(arr.size),
+        count_a=int(counts[0]),
+        count_c=int(counts[1]),
+        count_g=int(counts[2]),
+        count_t=int(counts[3]),
+        count_ambiguous=int(counts[4]),
+    )
 
 
 def reverse_complement(raw_sequence: str, convert_u_to_t: bool = False) -> str:

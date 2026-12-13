@@ -148,3 +148,43 @@ class ChunkPartition:
             "seq_start": self.seq_start,
             "seq_end": self.seq_end,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class BaseComposition:
+    """Nucleotide composition and GC-content summary for a sequence or chunk."""
+
+    length: int
+    count_a: int
+    count_c: int
+    count_g: int
+    count_t: int
+    count_ambiguous: int
+
+    @property
+    def gc_fraction(self) -> float:
+        """Fraction of G+C bases across total sequence length (0.0 to 1.0)."""
+        if self.length == 0:
+            return 0.0
+        return (self.count_g + self.count_c) / self.length
+
+    @property
+    def canonical_gc_fraction(self) -> float:
+        """Fraction of G+C bases across non-ambiguous ACGT bases (0.0 to 1.0)."""
+        canonical = self.length - self.count_ambiguous
+        if canonical == 0:
+            return 0.0
+        return (self.count_g + self.count_c) / canonical
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize composition metrics to a JSON-compatible dictionary."""
+        return {
+            "length": self.length,
+            "count_a": self.count_a,
+            "count_c": self.count_c,
+            "count_g": self.count_g,
+            "count_t": self.count_t,
+            "count_ambiguous": self.count_ambiguous,
+            "gc_fraction": round(self.gc_fraction, 6),
+            "canonical_gc_fraction": round(self.canonical_gc_fraction, 6),
+        }

@@ -10,6 +10,7 @@ from genomics.chunker import (
 )
 from genomics.models import (
     AmbiguousBasePolicy,
+    BaseComposition,
     ChunkConfigError,
     ChunkPartition,
     ChunkSummary,
@@ -43,6 +44,7 @@ from genomics.validator import (
     ALL_IUPAC_DNA_BASES,
     CANONICAL_DNA_BASES,
     IUPAC_AMBIGUOUS_BASES,
+    analyze_composition,
     count_ambiguous_bases,
     decode_numpy_to_sequence,
     encode_sequence_to_numpy,
@@ -55,6 +57,7 @@ from genomics.validator import (
 __all__ = [
     "ALL_IUPAC_DNA_BASES",
     "AmbiguousBasePolicy",
+    "BaseComposition",
     "CANONICAL_DNA_BASES",
     "ChunkBatch",
     "ChunkConfigError",
@@ -71,6 +74,7 @@ __all__ = [
     "SequenceChunk",
     "SequenceValidationError",
     "ValidationConfig",
+    "analyze_composition",
     "chunk_records",
     "chunk_sequence",
     "count_ambiguous_bases",

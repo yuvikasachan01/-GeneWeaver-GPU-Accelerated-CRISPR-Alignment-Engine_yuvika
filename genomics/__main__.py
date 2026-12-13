@@ -9,7 +9,12 @@ import sys
 
 from genomics.models import AmbiguousBasePolicy, GenomicsError, ValidationConfig
 from genomics.parser import inspect_fasta_file
-from genomics.pipeline import PipelineConfig, PipelineStats, iter_chunk_batches
+from genomics.pipeline import (
+    PipelineConfig,
+    PipelineStats,
+    iter_chunk_batches,
+    plan_chunk_partitions,
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -22,6 +27,7 @@ def _build_parser() -> argparse.ArgumentParser:
     for name, help_text in (
         ("inspect", "Validate a FASTA(.gz) file and print manifest metrics."),
         ("chunk", "Stream a FASTA(.gz) file into memory-bounded ChunkBatch containers."),
+        ("plan", "Generate Dask-ready ChunkPartition descriptors without loading sequences."),
     ):
         sub = subparsers.add_parser(name, help=help_text)
         sub.add_argument("fasta_path", help="Path to a .fasta/.fa/.fna or .gz file.")
@@ -51,6 +57,13 @@ def _build_parser() -> argparse.ArgumentParser:
                 type=int,
                 default=4 * 1024 * 1024,
                 help="Maximum byte budget per emitted ChunkBatch.",
+            )
+        if name == "plan":
+            sub.add_argument(
+                "--chunks-per-partition",
+                type=int,
+                default=32,
+                help="Maximum chunks assigned per Dask partition.",
             )
 
     return parser
@@ -85,6 +98,32 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"Record length range: {manifest.min_record_length}..{manifest.max_record_length} bp\n"
                     f"Estimated chunks (size={args.chunk_size}, overlap={args.overlap}): "
                     f"{manifest.estimated_chunks}"
+                )
+            return 0
+
+        if args.command == "plan":
+            cfg = PipelineConfig(
+                chunk_size=args.chunk_size,
+                overlap=args.overlap,
+                validation=validation_cfg,
+            )
+            partitions = plan_chunk_partitions(
+                args.fasta_path,
+                config=cfg,
+                chunks_per_partition=args.chunks_per_partition,
+            )
+            payload = {
+                "path": str(args.fasta_path),
+                "partition_count": len(partitions),
+                "partitions": [p.to_dict() for p in partitions],
+            }
+            if args.as_json:
+                print(json.dumps(payload, indent=2))
+            else:
+                total_chunks = sum(p.chunk_count for p in partitions)
+                print(
+                    f"Planned {len(partitions)} partition(s) covering {total_chunks} chunk(s) "
+                    f"from '{args.fasta_path}'."
                 )
             return 0
 
