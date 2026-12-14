@@ -132,3 +132,26 @@ def summarize_chunks(chunks: Iterable[SequenceChunk]) -> ChunkSummary:
         min_chunk_length=min_len,
         max_chunk_length=max_len,
     )
+
+
+def is_primary_hit_owner(
+    chunk: SequenceChunk,
+    local_offset: int,
+    chunk_size: int,
+    overlap: int,
+    is_last_chunk: bool = False,
+) -> bool:
+    """Return True when ``chunk`` is the canonical owner of a hit at ``local_offset``.
+
+    When adjacent chunks overlap, assigning ownership of offsets ``[0, stride)`` to
+    each non-final chunk (and all offsets to the final chunk of a record) guarantees
+    every intact candidate window is counted exactly once without duplicates.
+    """
+    stride = validate_chunk_params(chunk_size, overlap)
+    if local_offset < 0 or local_offset >= chunk.length:
+        raise IndexError(
+            f"local_offset {local_offset} out of bounds for chunk length {chunk.length}."
+        )
+    if is_last_chunk:
+        return True
+    return local_offset < stride

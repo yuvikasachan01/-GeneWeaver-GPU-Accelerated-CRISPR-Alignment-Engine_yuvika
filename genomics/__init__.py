@@ -4,9 +4,15 @@ from genomics.chunker import (
     chunk_records,
     chunk_sequence,
     estimate_chunk_count,
+    is_primary_hit_owner,
     recommended_overlap,
     summarize_chunks,
     validate_chunk_params,
+)
+from genomics.datasets import (
+    PlantedMotif,
+    SyntheticFastaResult,
+    generate_synthetic_fasta,
 )
 from genomics.models import (
     AmbiguousBasePolicy,
@@ -71,8 +77,10 @@ __all__ = [
     "IUPAC_AMBIGUOUS_BASES",
     "PipelineConfig",
     "PipelineStats",
+    "PlantedMotif",
     "SequenceChunk",
     "SequenceValidationError",
+    "SyntheticFastaResult",
     "ValidationConfig",
     "analyze_composition",
     "chunk_records",
@@ -82,7 +90,9 @@ __all__ = [
     "encode_sequence_to_numpy",
     "estimate_chunk_count",
     "estimate_chunk_encoded_bytes",
+    "generate_synthetic_fasta",
     "inspect_fasta_file",
+    "is_primary_hit_owner",
     "iter_chunk_batches",
     "iter_fasta_records",
     "iter_record_stats",
